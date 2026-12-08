@@ -10,7 +10,6 @@ public class AppConfig {
 
     @Bean
     public RestTemplate restTemplate() {
-        // Délais d'attente : un philosophe injoignable ne doit pas bloquer l'appelant
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(2000);
         factory.setReadTimeout(2000);

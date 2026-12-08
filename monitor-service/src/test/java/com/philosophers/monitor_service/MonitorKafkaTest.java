@@ -17,10 +17,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Le moniteur consomme les événements des philosophes depuis un vrai broker Kafka (embarqué).
- * Les messages sont ceux que produit KafkaEventPublisher : clé = id du philosophe, valeur = JSON.
- */
 @SpringBootTest(properties = {
         "monitor.kafka.enabled=true",
         "monitor.topic=philosophers-events",

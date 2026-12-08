@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Points d'entrée HTTP par lesquels les autres philosophes envoient leurs messages. */
 @RestController
 @RequestMapping("/protocol")
 public class ProtocolController {

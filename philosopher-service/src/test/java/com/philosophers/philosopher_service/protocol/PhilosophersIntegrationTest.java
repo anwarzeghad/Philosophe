@@ -16,16 +16,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Tests d'intégration : plusieurs microservices philosophes Spring Boot réels (un contexte
- * par philosophe, serveur HTTP sur son propre port) échangent leurs messages par HTTP.
- * Le mode "none" désactive la boucle automatique ; les tests pilotent les philosophes.
- */
 @org.junit.jupiter.api.Timeout(100)
 class PhilosophersIntegrationTest {
 
-    // Chaque test utilise ses propres ports : des messages tardifs d'un test précédent
-    // (horloges logiques repartant de 0) ne doivent jamais atteindre le cluster suivant.
     private static final AtomicInteger NEXT_BASE = new AtomicInteger(19700);
     private final int BASE_PORT = NEXT_BASE.getAndAdd(10);
 
@@ -34,7 +27,6 @@ class PhilosophersIntegrationTest {
 
     private void start(int id, int total) {
         contexts[id] = new SpringApplicationBuilder(PhilosopherServiceApplication.class)
-                // arguments de ligne de commande : priorité sur application.properties
                 .run("--server.port=" + (BASE_PORT + id),
                         "--philosopher.id=" + id,
                         "--philosophers.total=" + total,
@@ -76,7 +68,6 @@ class PhilosophersIntegrationTest {
     void httpEndpoint_requestMakesTokenHolderTransferToken() throws Exception {
         for (int i = 0; i < 3; i++) start(i, 3);
 
-        // P2 (fourchettes F2,F0) envoie sa demande à P0 par HTTP : P0 doit lui céder F0 par HTTP
         http.postForObject("http://localhost:" + BASE_PORT + "/protocol/request",
                 new RequestMessage(2, 1), Void.class);
 
@@ -89,18 +80,15 @@ class PhilosophersIntegrationTest {
     void broadcast_reachesAllPeers_andTokensTravelOverHttp() throws Exception {
         for (int i = 0; i < 4; i++) start(i, 4);
 
-        // P3 a faim : sa demande est diffusée à P0, P1, P2 ; il doit recevoir F0 de P0
         ExecutorService ex = Executors.newSingleThreadExecutor();
         ex.submit(() -> {
             node(3).acquireForks();
             return null;
         });
         awaitTrue(() -> node(3).isEating(), 8000, "P3 doit obtenir F3 et F0 et manger");
-        // la demande a bien été mémorisée par les autres philosophes (diffusion)
         assertEquals(1, node(1).pendingCount());
         assertEquals(1, node(2).pendingCount());
         node(3).releaseForks();
-        // FINISHED diffusé : les demandes sont effacées partout
         awaitTrue(() -> node(1).pendingCount() == 0 && node(2).pendingCount() == 0 && node(0).pendingCount() == 0,
                 5000, "FINISHED doit effacer la demande chez tous");
         ex.shutdownNow();
@@ -161,7 +149,7 @@ class PhilosophersIntegrationTest {
     @Test
     void resilience_stoppedPhilosopher_neighbourWaits_thenEatsWhenBack() throws Exception {
         for (int i = 0; i < 3; i++) start(i, 3);
-        stop(2);   // P2 indisponible : il détient F2, nécessaire à P1 (F1,F2)
+        stop(2);
 
         ExecutorService ex = Executors.newSingleThreadExecutor();
         ex.submit(() -> {
@@ -172,8 +160,6 @@ class PhilosophersIntegrationTest {
         Thread.sleep(1500);
         assertFalse(node(1).isEating(), "P1 ne peut pas manger sans le jeton F2");
 
-        // P0 n'a pas besoin de P2 : il continue de manger (F0 + F1)... après que P1 ait fini ; ici
-        // on vérifie seulement que P1 attend sans planter, puis redémarre P2
         start(2, 3);
         awaitTrue(() -> node(1).isEating(), 20_000,
                 "P1 doit manger après le retour de P2 (retransmission de la demande)");
@@ -184,7 +170,7 @@ class PhilosophersIntegrationTest {
     @Test
     void resilience_philosopherIndependentOfDownNode_keepsEating() throws Exception {
         for (int i = 0; i < 3; i++) start(i, 3);
-        stop(2);   // P0 utilise F0,F1 : il n'a pas besoin de P2
+        stop(2);
 
         for (int meal = 0; meal < 3; meal++) {
             node(0).acquireForks();

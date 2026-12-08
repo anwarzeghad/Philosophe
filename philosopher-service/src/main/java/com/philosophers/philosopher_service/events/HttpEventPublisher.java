@@ -6,7 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
-/** Transport synchrone (parties 1 à 5) : POST /events sur le moniteur. */
 @Component
 @ConditionalOnProperty(name = "monitor.transport", havingValue = "http", matchIfMissing = true)
 public class HttpEventPublisher implements EventPublisher {

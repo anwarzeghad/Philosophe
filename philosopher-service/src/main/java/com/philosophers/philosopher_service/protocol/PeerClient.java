@@ -6,11 +6,6 @@ import com.philosophers.philosopher_service.dto.TokenMessage;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Envoie les messages du protocole aux autres philosophes par HTTP.
- * Le philosophe j écoute sur le port (base-port + j).
- * Chaque envoi a un délai d'attente (configuré dans AppConfig) et est retenté en cas d'échec.
- */
 @Component
 public class PeerClient implements PeerSender {
 

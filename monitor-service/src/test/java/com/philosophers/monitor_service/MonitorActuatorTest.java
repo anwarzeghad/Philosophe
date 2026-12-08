@@ -11,7 +11,6 @@ import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Supervision : sondes Kubernetes (liveness/readiness) et métriques Prometheus. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MonitorActuatorTest {
 

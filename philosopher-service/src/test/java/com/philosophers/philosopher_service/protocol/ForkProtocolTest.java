@@ -14,14 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Test du protocole à jetons (partie 3.3) avec un réseau simulé en mémoire :
- * les messages sont retardés au hasard (donc reçus dans le désordre) et,
- * dans le second test, une partie des demandes est perdue.
- */
 class ForkProtocolTest {
 
-    /** Réseau simulé reliant N protocoles entre eux. */
     static class FakeNetwork implements PeerSender {
         final ForkProtocol[] nodes;
         final Random random = new Random();
@@ -43,7 +37,7 @@ class ForkProtocolTest {
         @Override
         public void sendRequest(int peerId, RequestMessage m) {
             if (random.nextDouble() < requestLossRate) {
-                return;   // message perdu : sera rediffusé par retransmission
+                return;
             }
             randomDelay();
             nodes[peerId].onRequest(m);
@@ -63,7 +57,6 @@ class ForkProtocolTest {
         }
     }
 
-    /** Lance N philosophes qui mangent plusieurs fois et vérifie les propriétés du protocole. */
     private void runScenario(int n, int mealsEach, double requestLossRate, long retransmitMs) throws Exception {
         FakeNetwork net = new FakeNetwork(n, requestLossRate);
         ExecutorService netPool = Executors.newCachedThreadPool(r -> {
@@ -95,7 +88,6 @@ class ForkProtocolTest {
                 try {
                     for (int m = 0; m < mealsEach; m++) {
                         net.nodes[p].acquireForks();
-                        // Section critique : chaque fourchette ne doit avoir qu'un utilisateur
                         if (usersOfFork[left].incrementAndGet() > 1) violations.incrementAndGet();
                         if (usersOfFork[right].incrementAndGet() > 1) violations.incrementAndGet();
                         Thread.sleep(2);

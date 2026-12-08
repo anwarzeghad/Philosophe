@@ -13,13 +13,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Verrou distribué de la partie 3.4.
- *
- * Les deux verrous sont toujours construits dans l'ordre des identifiants de
- * fourchettes. Curator libère les verrous déjà acquis si l'acquisition complète
- * échoue, ce qui évite de conserver une seule fourchette.
- */
 @Component
 @ConditionalOnProperty(name = "philosopher.mode", havingValue = "zookeeper")
 public class ZookeeperForkLock {

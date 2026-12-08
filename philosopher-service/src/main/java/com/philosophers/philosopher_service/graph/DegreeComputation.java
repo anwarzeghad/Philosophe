@@ -1,6 +1,5 @@
 package com.philosophers.philosopher_service.graph;
 
-/** Calcul des degrés sur un lot d'arêtes. Utilisé par les workers, par le repli local du master et par la vérification. */
 public final class DegreeComputation {
 
     private DegreeComputation() {

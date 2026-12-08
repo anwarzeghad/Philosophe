@@ -1,6 +1,6 @@
-# Supervision : Prometheus collecte /actuator/prometheus de chaque microservice (toutes les 10 s).
 global:
   scrape_interval: 10s
+  evaluation_interval: 10s
 
 rule_files:
   - /etc/prometheus/alerts.yml
@@ -10,6 +10,11 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["monitor:8080"]
+
+  - job_name: supervisor
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["supervisor:8082"]
 
   - job_name: philosophers
     metrics_path: /actuator/prometheus

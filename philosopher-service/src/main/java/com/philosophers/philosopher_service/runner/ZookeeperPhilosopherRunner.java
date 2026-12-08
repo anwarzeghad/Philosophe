@@ -12,10 +12,6 @@ import org.springframework.stereotype.Component;
 import java.time.LocalTime;
 import java.util.Random;
 
-/**
- * Variante de la partie 3.4 : ZooKeeper coordonne directement l'accès aux
- * fourchettes, sans superviseur ni échange de jetons entre philosophes.
- */
 @Component
 @ConditionalOnProperty(name = "philosopher.mode", havingValue = "zookeeper")
 public class ZookeeperPhilosopherRunner implements CommandLineRunner {
@@ -28,6 +24,9 @@ public class ZookeeperPhilosopherRunner implements CommandLineRunner {
     @Value("${philosopher.id:0}")
     private int philosopherId;
 
+    @Value("${philosopher.mode:distributed}")
+    private String mode;
+
     public ZookeeperPhilosopherRunner(
             ZookeeperForkLock forkLock, EventPublisher events, ForkProtocol clock) {
         this.forkLock = forkLock;
@@ -37,8 +36,6 @@ public class ZookeeperPhilosopherRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        // La boucle tourne dans un thread à part : run() doit rendre la main, sinon Spring ne
-        // déclare jamais l'application "prête" et la sonde readiness de Kubernetes échoue.
         Thread loop = new Thread(() -> {
             try {
                 loop();
@@ -82,7 +79,7 @@ public class ZookeeperPhilosopherRunner implements CommandLineRunner {
     }
 
     private void sendEvent(String state) {
-        EventDto event = new EventDto(philosopherId, state, clock.nextClock());
+        EventDto event = new EventDto(philosopherId, state, clock.nextClock(), mode);
         events.publish(event);
     }
 }

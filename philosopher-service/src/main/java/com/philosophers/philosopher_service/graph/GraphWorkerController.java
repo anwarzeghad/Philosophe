@@ -8,10 +8,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Rôle Worker : n'importe quel philosophe peut calculer les degrés d'un lot d'arêtes.
- * graph.worker.delay-ms permet de simuler un worker lent (tests de résilience).
- */
 @RestController
 @RequestMapping("/graph")
 public class GraphWorkerController {

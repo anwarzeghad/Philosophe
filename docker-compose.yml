@@ -1,20 +1,3 @@
-# Pile complète du dîner des philosophes (partie 6).
-#
-#   docker compose up --build -d        démarrer (ZooKeeper, Kafka, moniteur, 5 philosophes, Prometheus)
-#   docker compose ps                   état des conteneurs
-#   docker compose logs -f monitor      journaux du moniteur
-#   curl localhost:8080/events/state    état courant de chaque philosophe (aussi : http://localhost:8080)
-#   curl localhost:9090                 Prometheus (métrique philosophers_events_total)
-#   docker compose down                 tout arrêter
-#
-# Test de panne : docker compose stop philosopher-3  (les autres continuent, voir "restart")
-#                 docker compose stop monitor        (les événements restent dans Kafka)
-#                 docker compose start monitor       (le moniteur rattrape les événements)
-#
-# Les philosophes utilisent ici le verrou distribué ZooKeeper (partie 3.4), qui supporte le
-# redémarrage d'un conteneur (verrou libéré à l'expiration de session). Le protocole à jetons
-# (3.3) garde l'état des jetons en mémoire : il convient aux processus, pas aux redémarrages.
-
 x-philosopher: &philosopher
   build: ./philosopher-service
   restart: unless-stopped
@@ -23,16 +6,17 @@ x-philosopher: &philosopher
       condition: service_healthy
     zookeeper:
       condition: service_started
+    supervisor:
+      condition: service_started
   environment: &philosopher-env
     SERVER_PORT: "8080"
-    PHILOSOPHER_MODE: zookeeper
+    PHILOSOPHER_MODE: ${PHILOSOPHER_MODE:-zookeeper}
     PHILOSOPHERS_TOTAL: "5"
     ZOOKEEPER_CONNECT_STRING: zookeeper:2181
     MONITOR_TRANSPORT: kafka
     SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    # adresse des autres philosophes (graphe Master-Worker de la partie 5)
+    SUPERVISOR_URL: http://supervisor:8082
     PHILOSOPHERS_PEER_URL_TEMPLATE: http://philosopher-{id}:8080
-    # journaux JSON : exploitables par un collecteur (Loki, ELK...)
     LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
 
 services:
@@ -67,6 +51,18 @@ services:
       retries: 12
       start_period: 20s
 
+  supervisor:
+    build: ./supervisor-service
+    container_name: philosophes-supervisor
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      # change avec le mode : le superviseur et le moniteur repartent de zero a chaque changement
+      DEMO_MODE: ${PHILOSOPHER_MODE:-zookeeper}
+      SUPERVISOR_UNSAFE_DELAY_MS: ${SUPERVISOR_UNSAFE_DELAY_MS:-0}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+
   monitor:
     build: ./monitor-service
     container_name: philosophes-monitor
@@ -77,6 +73,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      DEMO_MODE: ${PHILOSOPHER_MODE:-zookeeper}
       MONITOR_KAFKA_ENABLED: "true"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
@@ -85,7 +82,7 @@ services:
     <<: *philosopher
     container_name: philosophes-0
     ports:
-      - "9000:8080"   # accès direct (ex. maître du graphe : localhost:9000/graph/compute)
+      - "9000:8080"
     environment:
       <<: *philosopher-env
       PHILOSOPHER_ID: "0"

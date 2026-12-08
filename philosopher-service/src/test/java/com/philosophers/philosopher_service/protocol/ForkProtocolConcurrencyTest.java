@@ -9,12 +9,6 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Tests de concurrence : tous les philosophes ont faim en même temps, plusieurs fois de suite.
- * On vérifie qu'une fourchette n'est jamais utilisée par deux philosophes simultanément,
- * qu'il n'y a ni interblocage ni famine, et que le nombre de mangeurs simultanés respecte
- * le maximum théorique floor(N/2).
- */
 class ForkProtocolConcurrencyTest {
 
     @AfterEach
@@ -43,7 +37,6 @@ class ForkProtocolConcurrencyTest {
 
     @Test
     void minimalRing_twoPhilosophers_shareBothForks() throws Exception {
-        // N = 2 : P0 utilise F0,F1 et P1 utilise F1,F0 → exclusion totale
         SimulatedCluster c = new SimulatedCluster(2, 3000);
         assertTrue(c.runAll(SimulatedCluster.all(2), 50, 1, 60));
         assertEquals(0, c.violations.get());
@@ -52,7 +45,6 @@ class ForkProtocolConcurrencyTest {
 
     @Test
     void fairness_noPhilosopherIsStarved() throws Exception {
-        // Tous mangent en boucle pendant une durée fixée : aucun ne doit être très en retard.
         int n = 5;
         SimulatedCluster c = new SimulatedCluster(n, 3000);
         long end = System.currentTimeMillis() + 5000;
@@ -82,8 +74,6 @@ class ForkProtocolConcurrencyTest {
 
     @Test
     void simultaneousRequests_withSameTimestamp_areOrderedById() throws Exception {
-        // Tous les philosophes prennent la même valeur d'horloge (ts=1) en même temps :
-        // le départage par identifiant doit éviter tout blocage.
         SimulatedCluster c = new SimulatedCluster(5, 3000);
         c.maxDelayMs = 0;
         AtomicInteger finished = new AtomicInteger();

@@ -11,11 +11,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Banc d'essai : N philosophes ForkProtocol reliés par un réseau simulé en mémoire,
- * avec injection de défaillances (délais, pertes, nœuds hors service, partition).
- * Un détecteur vérifie en continu qu'une fourchette n'a jamais deux utilisateurs.
- */
 class SimulatedCluster implements PeerSender {
 
     final int n;
@@ -27,7 +22,6 @@ class SimulatedCluster implements PeerSender {
     });
     private final Random random = new Random();
 
-    // --- réglages d'injection de pannes (modifiables pendant le test) ---
     volatile int maxDelayMs = 3;
     volatile double requestLossRate = 0;
     volatile double finishedLossRate = 0;
@@ -36,7 +30,6 @@ class SimulatedCluster implements PeerSender {
     final AtomicInteger tokensSent = new AtomicInteger();
     final boolean[] down;
 
-    // --- observation ---
     final AtomicInteger[] usersOfFork;
     final AtomicInteger violations = new AtomicInteger();
     final AtomicInteger[] meals;
@@ -101,18 +94,17 @@ class SimulatedCluster implements PeerSender {
     @Override
     public boolean sendToken(int peerId, TokenMessage m) {
         if (closed) {
-            return true;   // cluster arrêté : le message disparaît
+            return true;
         }
         tokensSent.incrementAndGet();
         if (unreachable(peerId)) {
-            return false;   // comme PeerClient : échec visible → l'émetteur reprend son jeton
+            return false;
         }
         delay();
         nodes[peerId].onToken(m);
         return true;
     }
 
-    /** Un repas complet du philosophe p, avec contrôle de l'exclusion mutuelle. */
     void eatOnce(int p, long eatMs) throws InterruptedException {
         int left = p;
         int right = (p + 1) % n;
@@ -132,13 +124,9 @@ class SimulatedCluster implements PeerSender {
         }
     }
 
-    /**
-     * Lance les philosophes listés ; chacun mange "mealsEach" fois, sans pause de réflexion
-     * (contention maximale). Retourne true si tous ont fini avant le délai.
-     */
     boolean runAll(int[] philosophers, int mealsEach, long eatMs, long timeoutSec) throws InterruptedException {
         ExecutorService pool = Executors.newFixedThreadPool(philosophers.length);
-        CountDownLatch start = new CountDownLatch(1);   // départ simultané
+        CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(philosophers.length);
         for (int p : philosophers) {
             pool.submit(() -> {
@@ -159,7 +147,6 @@ class SimulatedCluster implements PeerSender {
         return finished;
     }
 
-    /** Arrête le cluster : plus aucun message ne circule (évite les fuites entre tests). */
     void close() {
         closed = true;
         netPool.shutdownNow();

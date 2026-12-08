@@ -1,4 +1,3 @@
-# Configuration commune (variables d'environnement Spring Boot, liaison "relaxed binding").
 apiVersion: v1
 kind: ConfigMap
 metadata:

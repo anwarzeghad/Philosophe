@@ -11,9 +11,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Partie 3.2 : demande des deux fourchettes avec verrou sur la section critique.
- */
 class SupervisorWithLockTest {
 
     @Test
@@ -29,7 +26,6 @@ class SupervisorWithLockTest {
         SupervisorController sup = new SupervisorController();
         assertTrue(sup.takeFork(1));
         assertFalse(sup.takeBothForks(0, 1));
-        // Tout ou rien : la fourchette 0 ne doit pas avoir été réservée
         assertTrue(sup.isAvailable(0));
     }
 
@@ -42,11 +38,6 @@ class SupervisorWithLockTest {
         assertTrue(sup.takeBothForks(0, 1));
     }
 
-    /**
-     * Deux philosophes voisins (fourchettes 0-1 et 1-2) demandent en même temps.
-     * Ils partagent la fourchette 1 : avec le verrou, un seul des deux doit gagner,
-     * à chaque essai (en 3.1 sans verrou, ce test échouait environ 15 fois sur 2000).
-     */
     @Test
     void concurrentNeighbours_withLock_neverShareAFork() throws Exception {
         final int trials = 2000;
@@ -85,11 +76,6 @@ class SupervisorWithLockTest {
         }
     }
 
-    /**
-     * 5 philosophes en anneau, plusieurs threads par philosophe : chacun demande ses
-     * deux fourchettes, "mange", puis les libère. On compte en permanence combien de
-     * philosophes utilisent chaque fourchette : ce nombre ne doit jamais dépasser 1.
-     */
     @Test
     void ring_manyThreads_noForkUsedByTwoAtOnce() throws Exception {
         final int n = 5;

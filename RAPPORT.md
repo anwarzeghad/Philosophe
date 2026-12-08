@@ -13,20 +13,32 @@ Trois microservices Spring Boot (Java 17), qui communiquent par HTTP (`RestTempl
  autres philosophes   ou   supervisor-service (parties 2 et 3.2)
 ```
 
-Le philosophe a plusieurs modes (`philosopher.mode`) : `distributed` (jetons, 3.3), `supervisor` (3.2),
-`zookeeper` (3.4), `none` (sert seulement de worker/master du graphe). Le philosophe *i* utilise les
+Le philosophe a un mode par partie du sujet (`philosopher.mode`) : `spoiled` (1), `naive` (2), `unsafe` (3.1),
+`supervisor` (3.2), `distributed` (jetons, 3.3), `zookeeper` (3.4), et `none` (sert seulement de worker/master du
+graphe). Le mode est choisi au démarrage : changer de mode à chaud obligerait à rendre proprement jetons et verrous
+sur tous les philosophes à la fois. Avec Docker, une seule variable change tout (`PHILOSOPHER_MODE=naive docker compose up -d`),
+et le tableau de bord affiche le mode en cours. Le philosophe *i* utilise les
 fourchettes *i* et *(i+1) mod N*.
 
 ## 2. Partie 1 : philosophes gâtés
 
-N instances indépendantes mangent sans ressource partagée, avec des durées aléatoires. Chaque événement
+Mode `spoiled` : N instances indépendantes mangent sans ressource partagée, avec des durées aléatoires ; jusqu'à N
+philosophes mangent en même temps. Chaque événement
 porte une horloge logique **locale** au philosophe. Le moniteur ne se fie pas à l'ordre d'arrivée HTTP
 (non fiable) : il reconstruit l'historique par philosophe en triant sur l'horloge logique
 (`GET /events`) et garde pour chacun l'événement d'horloge maximale (`GET /events/state`, tableau de bord).
+Chaque événement porte aussi l'heure de démarrage du philosophe (`startedAt`) : après un redémarrage, l'horloge
+repart de 0, et le moniteur ordonne donc d'abord sur `startedAt` puis sur l'horloge pour afficher le nouvel état.
+
+Le tableau de bord dessine la table ronde (philosophes, assiettes, fourchettes qui passent au rouge quand deux voisins
+les utilisent ensemble) et un panneau de métriques (`GET /events/metrics`) : événements reçus, repas terminés, attente
+moyenne et maximale entre « a faim » et « mange », repas par philosophe. Chaque philosophe horodate ses événements, ce qui
+rend les attentes exactes même quand le moniteur rattrape des événements restés dans Kafka.
 
 ## 3. Partie 2 : superviseur naïf et ses failles
 
-Le philosophe demande « la fourchette est-elle libre ? », puis la prend par un second appel. Le superviseur
+Mode `naive` : le philosophe demande « la fourchette est-elle libre ? », puis la prend par un second appel, et recommence
+pour la deuxième fourchette (s'il ne l'obtient pas, il rend la première). Le superviseur
 ne contrôle rien d'autre (aucune vérification globale). Failles recensées et testées
 (`SupervisorNaiveFlawsTest`, détail dans `failles_partie2.txt`) :
 
@@ -38,8 +50,16 @@ ne contrôle rien d'autre (aucune vérification globale). Failles recensées et 
 
 ## 4. Partie 3.1 et 3.2 : section critique et verrou
 
-Le philosophe demande **les deux fourchettes en une seule requête** (`POST /forks/take?left=&right=`).
-Le superviseur vérifie F_i et F_{i+1} puis réserve les deux, ou refuse, dans un bloc `synchronized` :
+Le philosophe demande **les deux fourchettes en une seule requête**.
+
+**3.1, sans verrou** (mode `unsafe`, `POST /forks/take-unsafe`) : le superviseur vérifie puis réserve sans protection.
+Deux voisins traités par deux threads peuvent passer la vérification ensemble et obtenir la même fourchette
+(`SupervisorWithoutLockTest` : environ 6 essais sur 2000). La fenêtre ne dure que quelques microsecondes ; un délai
+réglable entre la vérification et la réservation (`SUPERVISOR_UNSAFE_DELAY_MS`, 0 par défaut) l'élargit pour la
+rendre visible en direct : avec 500 ms, on observe jusqu'à 3 mangeurs à la fois sur le tableau de bord.
+
+**3.2, avec verrou** (mode `supervisor`, `POST /forks/take`) : le superviseur vérifie F_i et F_{i+1} puis réserve les
+deux, ou refuse, dans un bloc `synchronized` :
 deux demandes simultanées sont traitées l'une après l'autre (`SupervisorWithLockTest`). Ce verrou local
 supprime la faille 2. L'interblocage disparaît aussi (on ne détient jamais une seule fourchette) ; la famine
 reste possible puisque le refus est suivi d'une nouvelle tentative sans file d'attente.
@@ -91,7 +111,7 @@ C'est pour la tolérance au redémarrage que la pile Docker/Kubernetes utilise l
 
 ## 7. Partie 4 : tests
 
-`philosopher-service` : 81 tests ; `supervisor-service` : 11 ; `monitor-service` : 6. Tous passent.
+`philosopher-service` : 89 tests ; `supervisor-service` : 16 ; `monitor-service` : 11. Tous passent.
 
 | Niveau | Classes | Vérifié |
 |---|---|---|
@@ -155,9 +175,11 @@ pas été implémentée.
 - **Supervision et pannes** : Actuator et Prometheus (`philosophers_events_total`), règles d'alerte (`ServiceDown`,
   `PasDeRepas`), journaux JSON, redémarrage automatique des conteneurs et des pods.
 
-**Statut de validation.** Les tests Java (dont Kafka embarqué et sondes Actuator) passent. Les fichiers Docker,
-Compose, Kubernetes et le workflow GitHub Actions ont été validés pour leur syntaxe (`docker compose config`,
-`kubectl kustomize`) mais **n'ont pas été exécutés** : ni images construites, ni pile démarrée, ni pipeline lancé.
+**Statut de validation.** Les tests Java (dont Kafka embarqué et sondes Actuator) passent. La pile Docker Compose a été
+construite et exécutée : les 9 conteneurs démarrent, les 5 philosophes mangent sans jamais partager une fourchette,
+les événements transitent par Kafka, Prometheus collecte les 6 cibles, et les pannes d'un philosophe et du moniteur
+ont été rejouées (le moniteur rattrape les événements restés dans Kafka). Les manifestes Kubernetes ont été validés
+avec `kubectl kustomize` et le workflow GitHub Actions n'a pas encore tourné : ils n'ont **pas été exécutés** sur un cluster.
 
 ## 10. Difficultés rencontrées
 
@@ -177,4 +199,6 @@ Compose, Kubernetes et le workflow GitHub Actions ont été validés pour leur s
 - La péremption des demandes repose sur le temps : sur un réseau très lent, une demande vivante peut être oubliée
   (rattrapée à la retransmission suivante, avec du retard).
 - Le moniteur garde son historique en mémoire (une seule réplique).
-- Le mode ZooKeeper n'a pas de tests automatiques ; Docker, Kubernetes et la CI n'ont pas été exécutés (section 9).
+- Avec le superviseur (parties 2, 3.1 et 3.2), un philosophe arrêté en plein repas ne rend pas ses fourchettes : elles restent
+  « prises » et tous les philosophes restent affamés. C'est la faille 5 (aucun contrôle de propriété). Remède : `docker compose restart supervisor`.
+- Le mode ZooKeeper n'a pas de tests automatiques ; Kubernetes et la CI n'ont pas été exécutés (section 9).

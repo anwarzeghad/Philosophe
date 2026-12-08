@@ -49,6 +49,8 @@ docker compose ps
 docker compose down
 ```
 
+Changer de partie (1, 2, 3.1, 3.2, 3.3) : `$env:PHILOSOPHER_MODE="naive"; docker compose up -d`, voir [README.md](README.md).
+
 ## Tests
 
 ```powershell

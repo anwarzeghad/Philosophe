@@ -16,34 +16,10 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-/**
- * Protocole distribué par jetons (partie 3.3), sans superviseur.
- *
- * Règle d'attribution : le philosophe i mange avec les fourchettes i et (i+1) mod N.
- * Chaque fourchette a un jeton unique, détenu au départ par le philosophe de même numéro.
- *
- * Protocole :
- *  1. Quand il a faim, un philosophe prend un horodatage de Lamport et DIFFUSE sa demande
- *     (id, horodatage) à tous les autres. Chacun la mémorise.
- *  2. Un philosophe qui détient le jeton d'une fourchette le donne à la demande la plus
- *     ancienne qui en a besoin (ordre : horodatage, puis identifiant), sauf s'il mange.
- *     Il le donne même s'il a faim lui-même quand une demande plus ancienne existe.
- *  3. Dès qu'il détient ses deux jetons, il mange (exclusion mutuelle : un jeton est unique).
- *  4. À la fin du repas, il diffuse FINISHED (la demande est supprimée partout) puis
- *     passe ses jetons aux demandes en attente.
- *
- * Équité et absence de famine : les demandes sont servies dans l'ordre des horodatages.
- * Absence d'interblocage : il existe toujours une demande globalement la plus ancienne ;
- * personne ne garde un jeton qui lui est nécessaire, donc elle obtient ses deux jetons.
- *
- * Tolérance aux pannes : une demande non satisfaite est rediffusée périodiquement
- * (retransmission) ; les doublons sont ignorés. Les envois HTTP ont un délai d'attente
- * et plusieurs tentatives (PeerClient).
- */
+// philosophe i : fourchettes i et (i+1) mod N, les demandes sont servies par ordre (ts, id)
 @Component
 public class ForkProtocol {
 
-    /** Demande de fourchettes, comparée par horodatage puis par identifiant. */
     record Request(int id, long ts) implements Comparable<Request> {
         @Override
         public int compareTo(Request o) {
@@ -61,13 +37,12 @@ public class ForkProtocol {
 
     private final Object lock = new Object();
 
-    // --- état protégé par "lock" ---
-    private long clock = 0;                                  // horloge logique de Lamport
-    private final boolean[] tokens;                          // jetons détenus (par numéro de fourchette)
-    private final Set<Request> pending = new HashSet<>();    // demandes connues, non terminées
-    private final Set<Request> finished = new HashSet<>();   // demandes terminées (ne plus les admettre)
-    private final Map<Request, Long> lastSeen = new HashMap<>(); // dernier contact (ms) par demande distante
-    private Request myRequest;                               // ma demande en cours
+    private long clock = 0;
+    private final boolean[] tokens;
+    private final Set<Request> pending = new HashSet<>();
+    private final Set<Request> finished = new HashSet<>();
+    private final Map<Request, Long> lastSeen = new HashMap<>();
+    private Request myRequest;
     private boolean eating;
 
     @Autowired
@@ -83,12 +58,10 @@ public class ForkProtocol {
         this.sender = sender;
         this.executor = executor;
         this.retransmitMs = retransmitMs;
-        // Un philosophe affamé rediffuse sa demande toutes les retransmitMs : une demande
-        // distante silencieuse depuis 4 périodes est considérée périmée (FINISHED perdu,
-        // philosophe tombé en panne) et oubliée, ce qui évite de céder indéfiniment des jetons à un fantôme.
+        // demande distante sans nouvelles depuis 4 retransmissions -> on l'oublie
         this.requestTtlMs = 4 * retransmitMs;
         this.tokens = new boolean[total];
-        this.tokens[id] = true;   // je détiens le jeton de ma fourchette au départ
+        this.tokens[id] = true;
     }
 
     private static Executor daemonPool() {
@@ -99,16 +72,12 @@ public class ForkProtocol {
         });
     }
 
-    // ------------------------------------------------------------------ API pour le philosophe
-
-    /** Horodatage logique pour un événement local (envoyé au moniteur). */
     public long nextClock() {
         synchronized (lock) {
             return ++clock;
         }
     }
 
-    /** Bloque jusqu'à ce que le philosophe détienne ses deux jetons (retransmet si besoin). */
     public void acquireForks() throws InterruptedException {
         Request req;
         List<Runnable> out = new ArrayList<>();
@@ -137,13 +106,12 @@ public class ForkProtocol {
         }
     }
 
-    /** Fin du repas : libère les fourchettes et passe les jetons aux demandes en attente. */
     public void releaseForks() {
         Request done;
         List<Runnable> out = new ArrayList<>();
         synchronized (lock) {
             if (myRequest == null) {
-                return;   // rien à libérer : aucune demande en cours
+                return;
             }
             eating = false;
             done = myRequest;
@@ -163,11 +131,9 @@ public class ForkProtocol {
         }
     }
 
-    // ------------------------------------------------------------------ messages reçus
-
     public void onRequest(RequestMessage m) {
         if (!validPhilosopher(m.requesterId())) {
-            return;   // message invalide ignoré
+            return;
         }
         List<Runnable> out = new ArrayList<>();
         synchronized (lock) {
@@ -178,8 +144,6 @@ public class ForkProtocol {
             }
             if (!finished.contains(r) && !isStale(r) && pending.add(r)) {
                 trace("REÇOIT demande de P" + r.id() + " (ts=" + r.ts() + ")");
-                // un philosophe n'a qu'une demande à la fois : les plus anciennes sont périmées
-                // (leur message FINISHED a pu être perdu)
                 pending.removeIf(o -> o.id() == r.id() && o.ts() < r.ts());
             }
             evaluate(out);
@@ -216,8 +180,6 @@ public class ForkProtocol {
         run(out);
     }
 
-    // ------------------------------------------------------------------ observation (tests, supervision)
-
     public boolean holdsToken(int fork) {
         synchronized (lock) {
             return tokens[fork];
@@ -230,7 +192,6 @@ public class ForkProtocol {
         }
     }
 
-    /** État lisible (diagnostic) : jetons détenus, demande en cours, demandes mémorisées. */
     public String describeState() {
         synchronized (lock) {
             StringBuilder sb = new StringBuilder("P" + id + " jetons=");
@@ -250,9 +211,6 @@ public class ForkProtocol {
         }
     }
 
-    // ------------------------------------------------------------------ logique interne
-
-    /** Oublie les demandes distantes qui n'ont plus donné signe de vie (voir requestTtlMs). */
     private void expireSilentRequests() {
         long now = System.currentTimeMillis();
         pending.removeIf(r -> {
@@ -269,7 +227,6 @@ public class ForkProtocol {
         });
     }
 
-    /** Vrai si une demande plus récente du même philosophe est déjà connue ou terminée. */
     private boolean isStale(Request r) {
         for (Request o : pending) {
             if (o.id() == r.id() && o.ts() > r.ts()) {
@@ -296,12 +253,10 @@ public class ForkProtocol {
         return (id + 1) % total;
     }
 
-    /** Fourchettes nécessaires au philosophe p : p et (p+1) mod N. */
     private boolean needs(int p, int fork) {
         return fork == p || fork == (p + 1) % total;
     }
 
-    /** Demande la plus ancienne qui a besoin de la fourchette, ou null. À appeler sous lock. */
     private Request bestRequestFor(int fork) {
         Request best = null;
         for (Request r : pending) {
@@ -312,15 +267,12 @@ public class ForkProtocol {
         return best;
     }
 
-    /**
-     * Applique les règles du protocole. À appeler sous lock après tout changement d'état.
-     * Les envois sont ajoutés à "out" et exécutés hors du verrou.
-     */
     private void evaluate(List<Runnable> out) {
         expireSilentRequests();
         if (eating) {
-            return;   // on ne cède rien pendant le repas
+            return;
         }
+        // on cede un jeton a la demande la plus ancienne, meme si on a faim
         if (myRequest != null && tokens[left()] && tokens[right()]) {
             eating = true;
             trace("OBTIENT les deux jetons : peut manger");
@@ -347,7 +299,6 @@ public class ForkProtocol {
     private void sendToken(int to, int fork, long ts) {
         boolean delivered = sender.sendToken(to, new TokenMessage(fork, id, ts));
         if (!delivered) {
-            // Destinataire injoignable : on reprend le jeton (puis on retentera)
             try {
                 Thread.sleep(1000);
             } catch (InterruptedException e) {

@@ -8,7 +8,6 @@ import org.springframework.web.client.RestTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Adresses des pairs configurables et moniteur indisponible : un philosophe ne doit jamais être bloqué. */
 class PublisherResilienceTest {
 
     @Test
@@ -40,7 +39,7 @@ class PublisherResilienceTest {
     @Test
     void kafkaPublisher_brokerDown_doesNotThrowNorBlockLong() {
         var props = new java.util.HashMap<String, Object>();
-        props.put("bootstrap.servers", "localhost:1");   // aucun broker
+        props.put("bootstrap.servers", "localhost:1");
         props.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer");
         props.put("value.serializer", "org.springframework.kafka.support.serializer.JacksonJsonSerializer");
         props.put("max.block.ms", "500");

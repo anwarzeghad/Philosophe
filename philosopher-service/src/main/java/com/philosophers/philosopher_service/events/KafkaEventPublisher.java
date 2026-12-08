@@ -6,14 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * Transport asynchrone (partie 6) : l'événement est publié dans un topic Kafka, le moniteur le
- * consomme quand il peut. Le philosophe n'attend pas le moniteur, et si le moniteur est arrêté
- * les événements restent dans Kafka jusqu'à son retour (voir TP Kafka 1.6).
- *
- * La clé du message est l'identifiant du philosophe : Kafka garde l'ordre des événements
- * d'un même philosophe (même partition).
- */
 @Component
 @ConditionalOnProperty(name = "monitor.transport", havingValue = "kafka")
 public class KafkaEventPublisher implements EventPublisher {

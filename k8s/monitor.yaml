@@ -1,6 +1,3 @@
-# Moniteur : consomme les événements Kafka et affiche le tableau de bord.
-# Une seule réplique : l'historique est gardé en mémoire (au redémarrage, Kafka rejoue les
-# événements non encore lus grâce au groupe de consommateurs "monitor").
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -28,7 +25,6 @@ spec:
             - configMapRef: {name: philosophers-config}
           env:
             - {name: MONITOR_KAFKA_ENABLED, value: "true"}
-          # démarrage lent de la JVM : le startupProbe évite que la liveness tue le pod trop tôt
           startupProbe:
             httpGet: {path: /actuator/health/liveness, port: http}
             periodSeconds: 5

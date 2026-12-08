@@ -9,13 +9,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Tests unitaires du Master avec des workers simulés (WorkerClient) : partitionnement,
- * absence de double comptage, pannes, lenteurs, résultats en double.
- */
 class GraphMasterTest {
 
-    /** Worker honnête : calcule vraiment les degrés du lot reçu. */
     private static final WorkerClient HONEST = (worker, task) ->
             DegreeComputation.compute(task.taskId(), task.nodes(), task.edges());
 
@@ -25,11 +20,8 @@ class GraphMasterTest {
         assertArrayEquals(ref.in(), r.in());
     }
 
-    // ------------------------------------------------------------- calcul de base
-
     @Test
     void degreesOfSmallGraph() {
-        // 0->1, 0->2, 1->2, 2->0
         int[] edges = {0, 1, 0, 2, 1, 2, 2, 0};
         TaskResult r = DegreeComputation.compute(0, 3, edges);
         assertArrayEquals(new int[]{2, 1, 1}, r.out());
@@ -42,16 +34,13 @@ class GraphMasterTest {
         assertThrows(IllegalArgumentException.class, () -> DegreeComputation.compute(0, 3, new int[]{0, 1, 2}));
     }
 
-    // ------------------------------------------------------------- partitionnement
-
     @Test
     void partition_coversEveryEdgeExactlyOnce() {
-        int[] edges = RandomGraph.edges(50, 1003, 1);   // 1003 : ne se divise pas par 7
+        int[] edges = RandomGraph.edges(50, 1003, 1);
         List<TaskRequest> tasks = GraphMaster.partition(50, edges, 7);
         assertEquals(7, tasks.size());
         int total = tasks.stream().mapToInt(t -> t.edges().length / 2).sum();
         assertEquals(1003, total, "aucune arête perdue ni dupliquée");
-        // les chunks mis bout à bout redonnent exactement la liste d'arêtes
         int pos = 0;
         for (TaskRequest t : tasks) {
             for (int x : t.edges()) {
@@ -75,16 +64,12 @@ class GraphMasterTest {
 
     @Test
     void edgeBetweenPartitions_isCountedOnce() throws Exception {
-        // Deux arêtes seulement, chacune dans un chunk différent, qui touchent les mêmes nœuds :
-        // 0->1 (chunk 0) et 1->0 (chunk 1). Chaque nœud doit avoir degré 2 (1 sortant + 1 entrant), pas 4.
         int[] edges = {0, 1, 1, 0};
         GraphMaster master = new GraphMaster(HONEST, 2);
         GraphMaster.Report r = master.compute(2, edges, List.of(1, 2), 2);
         assertEquals(2, r.degree(0));
         assertEquals(2, r.degree(1));
     }
-
-    // ------------------------------------------------------------- correction
 
     @Test
     void parallelResult_equalsSequential_forAnyNumberOfWorkersAndChunks() throws Exception {
@@ -110,7 +95,7 @@ class GraphMasterTest {
             perWorker.computeIfAbsent(worker, w -> new AtomicInteger()).incrementAndGet();
             if (worker == 2) {
                 try {
-                    Thread.sleep(80);   // worker 2 lent
+                    Thread.sleep(80);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -124,8 +109,6 @@ class GraphMasterTest {
                 "le worker rapide doit traiter plus de chunks : " + perWorker);
     }
 
-    // ------------------------------------------------------------- pannes
-
     @Test
     void failingWorker_chunksAreRedoneByOthers() throws Exception {
         WorkerClient client = (worker, task) -> {
@@ -133,7 +116,7 @@ class GraphMasterTest {
                 throw new IllegalStateException("worker 1 en panne");
             }
             try {
-                Thread.sleep(30);   // workers 2 et 3 un peu lents : le worker 1 a le temps d'échouer deux fois
+                Thread.sleep(30);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -172,7 +155,7 @@ class GraphMasterTest {
         AtomicInteger calls = new AtomicInteger();
         WorkerClient client = (worker, task) -> {
             if (calls.incrementAndGet() == 2) {
-                throw new IllegalStateException("erreur isolée");   // une seule panne passagère
+                throw new IllegalStateException("erreur isolée");
             }
             return DegreeComputation.compute(task.taskId(), task.nodes(), task.edges());
         };
@@ -185,8 +168,6 @@ class GraphMasterTest {
 
     @Test
     void duplicateOrLateResults_areNotCountedTwice() throws Exception {
-        // Le worker 1 répond lentement ET échoue côté master (exception après calcul) :
-        // le chunk est refait ailleurs. Quel que soit le résultat qui arrive, un seul est gardé.
         AtomicInteger first = new AtomicInteger();
         WorkerClient client = (worker, task) -> {
             TaskResult r = DegreeComputation.compute(task.taskId(), task.nodes(), task.edges());

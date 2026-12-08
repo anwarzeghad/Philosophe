@@ -3,13 +3,6 @@ package com.philosophers.philosopher_service.protocol;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-/**
- * Adresse HTTP d'un autre philosophe. Le modèle est configurable pour passer de la machine
- * locale (un port par philosophe) à Docker/Kubernetes (un nom d'hôte par philosophe) :
- *
- *   philosophers.peer-url-template=http://localhost:{port}                  (défaut, port = base-port + id)
- *   philosophers.peer-url-template=http://philosopher-{id}.philosopher:8080  (Kubernetes, StatefulSet)
- */
 @Component
 public class PeerUrls {
 

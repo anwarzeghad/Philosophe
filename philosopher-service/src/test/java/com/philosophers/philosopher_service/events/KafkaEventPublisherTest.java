@@ -16,7 +16,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Les philosophes publient leurs événements dans un vrai broker Kafka (embarqué). */
 @SpringBootTest(properties = {
         "monitor.transport=kafka",
         "monitor.topic=philosophers-events",
@@ -25,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JacksonJsonSerializer",
         "spring.kafka.producer.acks=all",
         "spring.kafka.producer.properties.spring.json.add.type.headers=false",
-        // mêmes délais que application.properties : la configuration réelle doit être valide
         "spring.kafka.producer.properties.max.block.ms=2000",
         "spring.kafka.producer.properties.request.timeout.ms=5000",
         "spring.kafka.producer.properties.delivery.timeout.ms=10000"
@@ -57,6 +55,8 @@ class KafkaEventPublisherTest {
             assertEquals("4", record.key(), "la clé garde l'ordre des événements d'un philosophe");
             assertTrue(record.value().contains("\"state\":\"HUNGRY\""), record.value());
             assertTrue(record.value().contains("\"logicalClock\":17"), record.value());
+            assertTrue(record.value().contains("\"startedAt\":"), record.value());
+            assertTrue(record.value().contains("\"timestamp\":"), record.value());
         }
     }
 }

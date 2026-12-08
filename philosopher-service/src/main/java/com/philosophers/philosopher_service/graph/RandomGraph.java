@@ -2,7 +2,6 @@ package com.philosophers.philosopher_service.graph;
 
 import java.util.Random;
 
-/** Génère un grand graphe orienté aléatoire (reproductible avec la graine), arêtes à plat [u0, v0, u1, v1, ...]. */
 public final class RandomGraph {
 
     private RandomGraph() {

@@ -14,10 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Rôle Master : le philosophe appelé sur GET /graph/compute devient le master.
- * Exemple : curl "http://localhost:9000/graph/compute?nodes=100000&edges=1000000&workers=1,2,3,4"
- */
 @RestController
 @RequestMapping("/graph")
 public class GraphMasterController {
@@ -53,7 +49,7 @@ public class GraphMasterController {
         long parallelMs = (System.nanoTime() - start) / 1_000_000;
 
         start = System.nanoTime();
-        TaskResult reference = DegreeComputation.compute(0, nodes, graph);   // calcul séquentiel de contrôle
+        TaskResult reference = DegreeComputation.compute(0, nodes, graph);
         long sequentialMs = (System.nanoTime() - start) / 1_000_000;
         boolean correct = Arrays.equals(reference.out(), report.out()) && Arrays.equals(reference.in(), report.in());
 
@@ -91,7 +87,6 @@ public class GraphMasterController {
         return answer;
     }
 
-    /** "1,2,3" donne [1,2,3] ; absent : tous les autres philosophes. */
     private List<Integer> parseWorkers(String workers) {
         List<Integer> ids = new ArrayList<>();
         if (workers == null || workers.isBlank()) {

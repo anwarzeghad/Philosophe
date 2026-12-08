@@ -6,11 +6,6 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Appelle POST /graph/task sur le philosophe worker (port = base-port + id), comme les appels
- * RestTemplate des TP. Le délai d'attente est plus long que celui des messages du protocole
- * des fourchettes car un worker peut avoir un gros lot à traiter.
- */
 @Component
 public class HttpWorkerClient implements WorkerClient {
 

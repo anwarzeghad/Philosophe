@@ -1,4 +1,3 @@
-# ZooKeeper : verrous distribués des fourchettes (partie 3.4). Une seule réplique suffit pour le projet.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

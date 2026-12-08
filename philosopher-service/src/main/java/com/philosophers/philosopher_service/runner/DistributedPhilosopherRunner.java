@@ -11,10 +11,6 @@ import org.springframework.stereotype.Component;
 import java.time.LocalTime;
 import java.util.Random;
 
-/**
- * Philosophe de la partie 3.3 : aucun superviseur, les fourchettes sont obtenues
- * par le protocole distribué par jetons (ForkProtocol).
- */
 @Component
 @ConditionalOnProperty(name = "philosopher.mode", havingValue = "distributed", matchIfMissing = true)
 public class DistributedPhilosopherRunner implements CommandLineRunner {
@@ -26,6 +22,9 @@ public class DistributedPhilosopherRunner implements CommandLineRunner {
     @Value("${philosopher.id:0}")
     private int philosopherId;
 
+    @Value("${philosopher.mode:distributed}")
+    private String mode;
+
     public DistributedPhilosopherRunner(ForkProtocol protocol, EventPublisher events) {
         this.protocol = protocol;
         this.events = events;
@@ -33,8 +32,6 @@ public class DistributedPhilosopherRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        // La boucle tourne dans un thread à part : run() doit rendre la main, sinon Spring ne
-        // déclare jamais l'application "prête" et la sonde readiness de Kubernetes échoue.
         Thread loop = new Thread(() -> {
             try {
                 loop();
@@ -49,26 +46,22 @@ public class DistributedPhilosopherRunner implements CommandLineRunner {
     }
 
     private void loop() throws Exception {
-        Thread.sleep(3000);   // laisse le temps aux autres philosophes de démarrer
+        Thread.sleep(3000);
 
         while (true) {
-            // 1. Penser
             logState("réfléchit");
             Thread.sleep(random.nextInt(2000) + 1000);
 
-            // 2. Avoir faim, puis obtenir les deux fourchettes via le protocole
             logState("attend (a faim)");
             sendEvent("HUNGRY");
             protocol.acquireForks();
 
-            // 3. Manger
             logState("mange");
             sendEvent("EATING");
             Thread.sleep(random.nextInt(2000) + 1000);
             sendEvent("DONE");
             logState("a fini de manger");
 
-            // 4. Libérer
             protocol.releaseForks();
         }
     }
@@ -78,7 +71,7 @@ public class DistributedPhilosopherRunner implements CommandLineRunner {
     }
 
     private void sendEvent(String state) {
-        EventDto event = new EventDto(philosopherId, state, protocol.nextClock());
+        EventDto event = new EventDto(philosopherId, state, protocol.nextClock(), mode);
         events.publish(event);
     }
 }

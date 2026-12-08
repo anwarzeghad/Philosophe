@@ -1,6 +1,3 @@
-# Kafka en mode KRaft (sans ZooKeeper), un seul broker : transport asynchrone des événements.
-# Le Service est "headless" avec publishNotReadyAddresses : le broker doit pouvoir résoudre
-# son propre nom (kafka-0.kafka) avant d'être déclaré prêt, pour former son quorum.
 apiVersion: v1
 kind: Service
 metadata:
@@ -62,7 +59,6 @@ spec:
           resources:
             requests: {cpu: 200m, memory: 512Mi}
             limits: {memory: 1Gi}
-  # Les messages survivent au redémarrage du pod
   volumeClaimTemplates:
     - metadata:
         name: data

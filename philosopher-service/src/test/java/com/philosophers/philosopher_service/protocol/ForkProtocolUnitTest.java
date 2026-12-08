@@ -23,14 +23,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-/**
- * Tests unitaires (JUnit 5 + Mockito) d'UN philosophe : le réseau (PeerSender) est un mock,
- * les messages sont envoyés de façon synchrone (executor = Runnable::run) pour rendre les
- * tests déterministes.
- *
- * Configuration : N = 5, philosophe 2 → fourchettes F2 (jeton détenu au départ) et F3.
- * Les voisins "demandeurs" : P1 a besoin de F1,F2 ; P3 a besoin de F3,F4 ; P0 de F0,F1.
- */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ForkProtocolUnitTest {
@@ -60,7 +52,6 @@ class ForkProtocolUnitTest {
         background.shutdownNow();
     }
 
-    /** Lance acquireForks() dans un thread et attend que la demande soit enregistrée. */
     private Thread startAcquire() throws Exception {
         Thread t = new Thread(() -> {
             try {
@@ -73,8 +64,6 @@ class ForkProtocolUnitTest {
         verify(sender, timeout(2000).times(N - 1)).sendRequest(anyInt(), any());
         return t;
     }
-
-    // ------------------------------------------------------------- horloge logique
 
     @Test
     void nextClock_isStrictlyIncreasing() {
@@ -95,11 +84,9 @@ class ForkProtocolUnitTest {
         assertTrue(protocol.nextClock() > 50);
     }
 
-    // ------------------------------------------------------------- traitement des demandes
-
     @Test
     void requestNeedingMyFork_makesMeGiveTheToken() {
-        protocol.onRequest(new RequestMessage(1, 5));   // P1 a besoin de F1 et F2
+        protocol.onRequest(new RequestMessage(1, 5));
         ArgumentCaptor<TokenMessage> token = ArgumentCaptor.forClass(TokenMessage.class);
         verify(sender).sendToken(eq(1), token.capture());
         assertEquals(2, token.getValue().fork());
@@ -109,7 +96,7 @@ class ForkProtocolUnitTest {
 
     @Test
     void requestNotNeedingMyFork_isOnlyRemembered() {
-        protocol.onRequest(new RequestMessage(0, 5));   // P0 : F0 et F1, pas F2
+        protocol.onRequest(new RequestMessage(0, 5));
         verify(sender, never()).sendToken(anyInt(), any());
         assertTrue(protocol.holdsToken(2));
         assertEquals(1, protocol.pendingCount(), "la demande est mémorisée");
@@ -118,14 +105,14 @@ class ForkProtocolUnitTest {
     @Test
     void duplicateRequest_isIgnored() {
         protocol.onRequest(new RequestMessage(1, 5));
-        protocol.onRequest(new RequestMessage(1, 5));   // retransmission
+        protocol.onRequest(new RequestMessage(1, 5));
         verify(sender, times(1)).sendToken(anyInt(), any());
         assertEquals(1, protocol.pendingCount());
     }
 
     @Test
     void requestArrivingAfterItsFinished_isNotAdmitted() {
-        protocol.onFinished(new FinishedMessage(1, 5));   // messages reçus dans le désordre
+        protocol.onFinished(new FinishedMessage(1, 5));
         protocol.onRequest(new RequestMessage(1, 5));
         verify(sender, never()).sendToken(anyInt(), any());
         assertEquals(0, protocol.pendingCount());
@@ -150,12 +137,10 @@ class ForkProtocolUnitTest {
         verify(sender, never()).sendToken(anyInt(), any());
     }
 
-    // ------------------------------------------------------------- gestion des jetons / priorité
-
     @Test
     void hungryPhilosopher_givesTokenToOlderRequest() throws Exception {
-        startAcquire();                                // ma demande : ts = 1
-        protocol.onRequest(new RequestMessage(1, 1));   // même ts, id plus petit → plus prioritaire
+        startAcquire();
+        protocol.onRequest(new RequestMessage(1, 1));
         verify(sender, timeout(2000)).sendToken(eq(1), any());
         assertFalse(protocol.holdsToken(2));
     }
@@ -163,7 +148,7 @@ class ForkProtocolUnitTest {
     @Test
     void hungryPhilosopher_keepsTokenAgainstYoungerRequest() throws Exception {
         startAcquire();
-        protocol.onRequest(new RequestMessage(1, 100));   // plus récente que la mienne
+        protocol.onRequest(new RequestMessage(1, 100));
         verify(sender, never()).sendToken(anyInt(), any());
         assertTrue(protocol.holdsToken(2));
     }
@@ -196,11 +181,11 @@ class ForkProtocolUnitTest {
         t.join(2000);
         assertTrue(protocol.isEating());
 
-        protocol.onRequest(new RequestMessage(1, 500));   // veut F2 pendant que je mange
+        protocol.onRequest(new RequestMessage(1, 500));
         verify(sender, never()).sendToken(anyInt(), any());
 
         protocol.releaseForks();
-        verify(sender).sendToken(eq(1), any());            // libération → jeton transmis
+        verify(sender).sendToken(eq(1), any());
         assertFalse(protocol.isEating());
     }
 
@@ -231,8 +216,6 @@ class ForkProtocolUnitTest {
         verify(sender, never()).sendRequest(eq(ME), any());
     }
 
-    // ------------------------------------------------------------- erreurs
-
     @Test
     void releaseWithoutAcquire_isHarmless() {
         assertDoesNotThrow(() -> protocol.releaseForks());
@@ -241,12 +224,10 @@ class ForkProtocolUnitTest {
 
     @Test
     void unreachablePeer_tokenIsTakenBackThenRetried() {
-        // 1er envoi échoue (pair injoignable), le 2e réussit
         when(sender.sendToken(anyInt(), any())).thenReturn(false, true);
         ForkProtocol p = new ForkProtocol(ME, N, sender, background, 60_000);
         p.onRequest(new RequestMessage(1, 5));
         verify(sender, timeout(5000).times(2)).sendToken(eq(1), any());
-        // après le succès, le jeton n'est plus chez moi
         verify(sender, after(300).times(2)).sendToken(eq(1), any());
         assertFalse(p.holdsToken(2));
     }

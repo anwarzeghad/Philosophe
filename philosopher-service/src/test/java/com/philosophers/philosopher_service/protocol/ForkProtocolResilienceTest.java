@@ -9,11 +9,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Tests de résilience : délais de réponse, perte de messages, indisponibilité d'un
- * philosophe et interruption (partition) du réseau. Dans tous les cas la sûreté
- * (exclusion mutuelle) doit rester vraie ; la vivacité doit revenir quand la panne cesse.
- */
 class ForkProtocolResilienceTest {
 
     @AfterEach
@@ -24,7 +19,7 @@ class ForkProtocolResilienceTest {
     @Test
     void slowNetwork_protocolStillCorrect() throws Exception {
         SimulatedCluster c = new SimulatedCluster(5, 3000);
-        c.maxDelayMs = 80;   // chaque message prend jusqu'à 80 ms
+        c.maxDelayMs = 80;
         assertTrue(c.runAll(SimulatedCluster.all(5), 8, 2, 90));
         assertEquals(0, c.violations.get());
     }
@@ -39,8 +34,6 @@ class ForkProtocolResilienceTest {
 
     @Test
     void lostFinishedMessages_doNotBreakSafety() throws Exception {
-        // FINISHED perdus : des demandes périmées restent mémorisées chez les autres.
-        // Cela coûte des transferts inutiles mais ne doit pas casser l'exclusion ni bloquer.
         SimulatedCluster c = new SimulatedCluster(5, 100);
         c.finishedLossRate = 0.3;
         assertTrue(c.runAll(SimulatedCluster.all(5), 8, 1, 90));
@@ -49,8 +42,6 @@ class ForkProtocolResilienceTest {
 
     @Test
     void unavailablePhilosopher_othersNotUsingItsForkKeepWorking() throws Exception {
-        // N = 5, P4 hors service : il garde F4. Les philosophes 0,1,2 n'ont pas besoin de F4
-        // (P0: F0,F1 ; P1: F1,F2 ; P2: F2,F3) et doivent continuer à manger.
         SimulatedCluster c = new SimulatedCluster(5, 100);
         c.down[4] = true;
         assertTrue(c.runAll(new int[]{0, 1, 2}, 10, 1, 60),
@@ -61,7 +52,7 @@ class ForkProtocolResilienceTest {
     @Test
     void unavailablePhilosopher_blocksOnlyItsNeighbours_thenRecovers() throws Exception {
         SimulatedCluster c = new SimulatedCluster(5, 100);
-        c.down[4] = true;   // F4 inaccessible : P3 (F3,F4) et P4 (F4,F0) ne peuvent pas manger
+        c.down[4] = true;
 
         AtomicBoolean p3Done = new AtomicBoolean();
         CountDownLatch finished = new CountDownLatch(1);
@@ -79,7 +70,7 @@ class ForkProtocolResilienceTest {
 
         assertFalse(finished.await(1500, TimeUnit.MILLISECONDS), "P3 ne peut pas manger sans F4");
 
-        c.down[4] = false;   // P4 revient : les retransmissions aboutissent
+        c.down[4] = false;
         assertTrue(finished.await(20, TimeUnit.SECONDS), "P3 doit manger après le retour de P4");
         assertTrue(p3Done.get());
         assertEquals(0, c.violations.get());
@@ -106,7 +97,6 @@ class ForkProtocolResilienceTest {
 
     @Test
     void crashedRecipient_tokenIsNotLost() throws Exception {
-        // P0 cède F0 à P4 alors que P4 est injoignable : le jeton doit revenir chez P0.
         SimulatedCluster c = new SimulatedCluster(5, 60_000);
         c.down[4] = true;
         c.nodes[0].onRequest(new com.philosophers.philosopher_service.dto.RequestMessage(4, 1));
@@ -115,7 +105,6 @@ class ForkProtocolResilienceTest {
         while (System.currentTimeMillis() < deadline && !c.nodes[0].holdsToken(0)) {
             Thread.sleep(50);
         }
-        // le jeton oscille entre "en transit" et "repris" ; on vérifie qu'il n'est jamais perdu
         c.down[4] = false;
         long end = System.currentTimeMillis() + 8000;
         while (System.currentTimeMillis() < end && !c.nodes[4].holdsToken(0)) {
@@ -127,18 +116,14 @@ class ForkProtocolResilienceTest {
 
     @Test
     void ghostRequests_doNotCauseEndlessTokenBouncing() throws Exception {
-        // Deux demandes périmées (leur FINISHED a été perdu, ou le demandeur est tombé) sont
-        // mémorisées chacune par l'autre philosophe : sans péremption, F2 rebondirait à l'infini.
-        SimulatedCluster c = new SimulatedCluster(5, 50);   // péremption après 200 ms
+        SimulatedCluster c = new SimulatedCluster(5, 50);
         c.maxDelayMs = 0;
         c.nodes[2].onRequest(new com.philosophers.philosopher_service.dto.RequestMessage(1, 118));
         c.nodes[1].onRequest(new com.philosophers.philosopher_service.dto.RequestMessage(2, 125));
 
-        Thread.sleep(1500);   // laisse le temps aux demandes fantômes d'expirer
+        Thread.sleep(1500);
         int before = c.tokensSent.get();
         Thread.sleep(500);
         assertEquals(before, c.tokensSent.get(), "les jetons rebondissent encore (livelock)");
-        // (la péremption est paresseuse : une demande fantôme peut rester mémorisée,
-        //  inerte, jusqu'au prochain message reçu par ce philosophe)
     }
 }
