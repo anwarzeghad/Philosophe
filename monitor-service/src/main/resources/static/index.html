@@ -40,6 +40,7 @@
       <span style="--c:#e67e22">a faim</span>
       <span style="--c:#27ae60">mange</span>
       <span style="--c:#c0392b">fourchette partagée</span>
+      <span style="--c:#ccc">absent</span>
     </div>
   </div>
   <div id="history-box">
@@ -106,7 +107,10 @@ function drawTable(state, mode) {
   const n = ids.length ? Math.max(5, Math.max(...ids) + 1) : 5;
   const step = 2 * Math.PI / n;
   const angleOf = i => -Math.PI / 2 + i * step;
-  const eating = i => state[i] && state[i].state === 'EATING';
+  // repas et reflexion durent 3 s au plus, une attente de verrou 8 s au plus :
+  // au-dela, le philosophe ne repond plus (arrete ou tombe)
+  const gone = e => e && e.timestamp > 0 && Date.now() - e.timestamp > (e.state === 'HUNGRY' ? 20000 : 10000);
+  const eating = i => state[i] && state[i].state === 'EATING' && !gone(state[i]);
 
   svg.appendChild(el('circle', { r: 135, fill: '#d9b38c', stroke: '#a67c52', 'stroke-width': 6 }));
   for (let i = 0; i < n; i++) {
@@ -137,7 +141,7 @@ function drawTable(state, mode) {
 
   for (let i = 0; i < n; i++) {
     const [x, y] = point(angleOf(i), 196);
-    const e = state[i];
+    const e = gone(state[i]) ? null : state[i];
     const color = e ? COLORS[e.state] || '#999' : '#ccc';
     svg.appendChild(el('circle', { cx: x, cy: y, r: 38, fill: color, stroke: '#fff', 'stroke-width': 3 }));
     svg.appendChild(el('text', { x, y: y - 8, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 'bold', fill: '#fff' }, 'P' + i));
